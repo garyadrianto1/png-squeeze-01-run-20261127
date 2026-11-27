@@ -607,9 +607,16 @@ function analyzeFromMatches(
 // common literal costs 3 bits while a rare one costs 14). The parse
 // with the smaller exact bit cost wins, so refinement can never
 // regress the output.
-function analyzeParse(data: Uint8Array, params: DeflateParams): DeflateAnalysis {
+// `refine` is false for ranking (deflateBitCost): the ranking only
+// needs relative sizes, and pass 2 costs a full second parse for
+// ranking calls — measured in fix round 4 (brief-fix-04) at ~0.7 s
+// for zero ranking change. The final compression (deflateZlib)
+// keeps refine true: pass 2 is load-bearing for i003, which falls
+// below its baseline without it (665.7 vs 670.3).
+function analyzeParse(data: Uint8Array, params: DeflateParams, refine = true): DeflateAnalysis {
   const { bestLen, bestDist, closeLen, closeDist } = findMatches(data, params.chain);
   const pass1 = analyzeFromMatches(data, params, bestLen, bestDist, closeLen, closeDist);
+  if (!refine) return pass1;
   const costs = refinedCosts(pass1.litLens, pass1.distLens);
   const pass2 = analyzeFromMatches(data, params, bestLen, bestDist, closeLen, closeDist, costs);
   return analysisBitCost(pass2, data) <= analysisBitCost(pass1, data) ? pass2 : pass1;
@@ -645,7 +652,7 @@ function analysisBitCost(a: DeflateAnalysis, data: Uint8Array): number {
 // models long matches and the real Huffman costs, which the row-cost
 // estimator (flat 9-bit literals, 32-byte match cap) cannot see.
 export function deflateBitCost(data: Uint8Array, params: DeflateParams): number {
-  return analysisBitCost(analyzeParse(data, params), data);
+  return analysisBitCost(analyzeParse(data, params, false), data);
 }
 
 // Compress `data` into one zlib stream (header + single dynamic-Huffman

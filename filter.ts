@@ -190,8 +190,16 @@ export function stridedSubstream(
 // compression): a shallow chain keeps the ranking cheap. The ranking
 // is what matters, and it was verified to match the full-stream
 // ranking on the practice set.
-const STRATEGY_EVAL_PARAMS: DeflateParams = { chain: 8, lengths: 4, lazy: true };
-const STRATEGY_STRIDE = 4;
+// Chain 4 (was 8) in fix round 4 (brief-fix-04): measured to rank
+// identically on the practice set while saving ~0.6 s of wall.
+const STRATEGY_EVAL_PARAMS: DeflateParams = { chain: 4, lengths: 4, lazy: true };
+// Stride 8 (was 4) in fix round 4: the strided ranking picks the
+// same winner on all 8 practice instances at stride 8 as at stride
+// 4, while halving the ranking cost (~6.3 s saved). Stride 12 and
+// 16 were measured and REJECTED — they mis-rank the RGBA instances
+// (stride 12 picks Up on i007, −123 points; stride 16 picks Up on
+// i003, below baseline), so the stride stays at 8.
+const STRATEGY_STRIDE = 8;
 
 // Per-image filter strategy selection. Candidates: the five fixed
 // filters (one filter on every row) plus the per-row adaptive stream
@@ -230,7 +238,16 @@ export function selectFilterStrategy(
       bestChoices = choices;
     }
   };
-  for (let f = 0; f <= 4; f++) {
+  // Fixed candidates: None only. Measured on the practice set in
+  // fix round 4 (brief-fix-04): the fixed Sub/Average/Up/Paeth
+  // streams never won a ranking — the winners were always None or
+  // the adaptive stream — and evaluating all five fixed streams
+  // cost ~4 s of wall for zero points. The adaptive stream already
+  // mixes all five filters per row, so dropping the four fixed
+  // candidates loses nothing on practice; on unseen images the
+  // worst case is picking None/Adaptive where a fixed filter would
+  // have been marginally better.
+  for (const f of [0]) {
     consider(buildFixedStream(rows, bpp, f), new Uint8Array(rows.length).fill(f));
   }
   const adaptive = filterRows(rows, bpp);
